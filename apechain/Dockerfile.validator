@@ -1,0 +1,23 @@
+# Dual-WASM wrap: the freshly built node image plus prior machines, so the
+# staker can validate across a setWasmModuleRoot transition. Skip this stage
+# when the root does not change.
+#
+# The `prior` build context is a directory of <module-root>/ machine dirs in the
+# current machine.v2.wavm.br format; see README.md for regenerating old ones.
+ARG BASE_IMAGE
+
+FROM ${BASE_IMAGE}
+USER root
+COPY --from=prior . /tmp/prior-machines
+RUN set -e; new=$(cat /home/user/target/machines/latest/module-root.txt); \
+    for m in /tmp/prior-machines/*/; do \
+        name=$(basename "$m"); \
+        { [ "$name" = "$new" ] || [ -e "/home/user/target/machines/$name" ]; } && continue; \
+        test "$(cat "$m/module-root.txt")" = "$name"; \
+        test -e "$m/replay.wasm"; \
+        cp -r "$m" "/home/user/target/machines/$name"; \
+    done; \
+    rm -rf /tmp/prior-machines; \
+    chmod -R 555 /home/user/target/machines; \
+    ./validate-wasm-module-root.sh /home/user/target/machines /usr/local/bin/prover
+USER user
