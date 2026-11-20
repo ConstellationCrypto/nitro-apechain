@@ -524,9 +524,11 @@ func mainImpl() int {
 		return 1
 	}
 
-	if l2BlockChain.Config().ArbitrumChainParams.DataAvailabilityCommittee != nodeConfig.Node.DA.AnyTrust.Enable {
+	// ApeChain: the on-chain genesis has DataAvailabilityCommittee=false but the chain
+	// actually uses DAS. Override the vanilla mismatch check and require DAS always on.
+	if !nodeConfig.Node.DA.AnyTrust.Enable {
 		pflag.Usage()
-		log.Error(fmt.Sprintf("AnyTrust DA usage for this chain is set to %v but --node.da.anytrust.enable is set to %v", l2BlockChain.Config().ArbitrumChainParams.DataAvailabilityCommittee, nodeConfig.Node.DA.AnyTrust.Enable))
+		log.Error(fmt.Sprintf("AnyTrust DA usage is required for this chain but --node.da.anytrust.enable is set to %v", nodeConfig.Node.DA.AnyTrust.Enable))
 		return 1
 	}
 
