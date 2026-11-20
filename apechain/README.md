@@ -1,6 +1,6 @@
 # ApeChain image build
 
-`apechain/build.sh` builds the image Caldera ships for ApeChain from the checked-out commit. Anyone with the same commit and an amd64 Linux host gets the same binaries and the same WASM machine. Image IDs still differ between hosts because Docker records build timestamps; compare module roots and `nitro --version`, not IDs.
+`apechain/build.sh` builds the image Caldera ships for ApeChain from the checked-out commit. Anyone with the same commit gets the same binaries and the same WASM machine. Image IDs still differ between hosts because Docker records build timestamps; compare module roots and `nitro --version`, not IDs.
 
 ## Image tag
 
@@ -8,7 +8,7 @@
 
 ## Build
 
-Native amd64 Linux only. QEMU emulation of the Rust/WASM stage segfaults. If the build host cannot reach GitHub, clone and `git submodule update --init --recursive` elsewhere, tar the tree including `.git`, and unpack it on the host. Delete macOS `._*` files before building; the script refuses to run if any exist. It also refuses a dirty tree or dirty submodules, since the sha in the tag would then not describe the build.
+The script builds `linux/amd64` with `docker buildx` on any host. Off amd64, every stage runs under emulation and the build takes hours. A segfault in the Rust/WASM stage means the host's emulation cannot build it; build on an amd64 host instead. If the build host cannot reach GitHub, clone and `git submodule update --init --recursive` elsewhere, tar the tree including `.git`, and unpack it on the host. Delete macOS `._*` files before building; the script refuses to run if any exist. It also refuses a dirty tree or dirty submodules, since the sha in the tag would then not describe the build.
 
 ```
 apechain/build.sh v3.12.4
