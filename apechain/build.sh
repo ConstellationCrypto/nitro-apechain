@@ -7,7 +7,7 @@
 # [prior-machines-dir]  directory of <module-root>/ machines (v2 format) to carry into the image.
 set -euo pipefail
 
-: "${EXPECTED_ROOT:=0xd5de8806581cb290dd7d3b7af96aa5abd5c4fa15e3e0e4944443e823e95d233d}"
+: "${EXPECTED_ROOT:=0x6ed374f1e6096af9b1b8f271a6968264df926ae53355341360893408baa27364}"
 : "${APECHAIN_MARKER:=underflow detected in fixed}"
 PLATFORM=linux/amd64
 MACHINE=/home/user/target/machines/latest
@@ -23,7 +23,13 @@ find . -name '._*' -print -quit | grep -q . && { echo "macOS ._ files present"; 
 REV=$(git rev-parse HEAD)
 IMAGE="nitro-node:apechain-${VERSION}-${REV:0:7}"
 
+# .git is not in the build context, so stamp nitro --version explicitly.
+# A non-semver tag stays out of upstream's release-version bounds checks.
 docker buildx build --platform "$PLATFORM" --load --target nitro-node -t "$IMAGE" \
+  --build-arg tag="apechain-${VERSION}" \
+  --build-arg commit="${REV:0:7}" \
+  --build-arg datetime="$(git log -1 --format=%cI HEAD)" \
+  --build-arg modified=false \
   --label org.opencontainers.image.revision="$REV" \
   --label org.opencontainers.image.source="$(git remote get-url origin)" .
 
