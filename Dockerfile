@@ -199,11 +199,16 @@ COPY ./scripts/download-machine.sh .
 #RUN ./download-machine.sh consensus-v31 0x260f5fa5c3176a856893642e149cf128b5a8de9f828afec8d11184415dd8dc69
 #RUN ./download-machine.sh consensus-v32 0x184884e1eb9fefdc158f6c8ac912bb183bf3cf83f0090317e0bc4ac5860baa39
 #RUN ./download-machine.sh consensus-v40 0xdb698a2576298f25448bc092e52cf13b1e24141c997135d70f217d674bbeb69a
+# ApeChain: upstream machines deliberately NOT downloaded. They cannot validate
+# ApeChain's 8-field StateAccount state, and shipping them is dangerous: 'latest'
+# would be a symlink to the newest downloaded upstream machine, making its root
+# look like the build's module root. The real machine is built from source in
+# module-root-calc and copied into machines/latest in the node stages below.
 #RUN ./download-machine.sh consensus-v41 0xa18d6266cef250802c3cb2bfefe947ea1aa9a32dd30a8d1dfc4568a8714d3a7a
-RUN ./download-machine.sh consensus-v50 0x2c54f6e9e378ba320ed9c713a1d9f067a572b1437e4f1c40b1a915d3066c04f2
-RUN ./download-machine.sh consensus-v51 0x8a7513bf7bb3e3db04b0d982d0e973bcf57bf8b88aef7c6d03dba3a81a56a499
-RUN ./download-machine.sh consensus-v51.1 0xc2c02df561d4afaf9a1d6785f70098ec3874765c638e3cb6dbe8d3c83333e14c
-RUN ./download-machine.sh consensus-v61 0xc10cd7ec6acaf1c441a3f6bd0900ad20f15855ba775a96f1939118cbc629dc97
+#RUN ./download-machine.sh consensus-v50 0x2c54f6e9e378ba320ed9c713a1d9f067a572b1437e4f1c40b1a915d3066c04f2
+#RUN ./download-machine.sh consensus-v51 0x8a7513bf7bb3e3db04b0d982d0e973bcf57bf8b88aef7c6d03dba3a81a56a499
+#RUN ./download-machine.sh consensus-v51.1 0xc2c02df561d4afaf9a1d6785f70098ec3874765c638e3cb6dbe8d3c83333e14c
+#RUN ./download-machine.sh consensus-v61 0xc10cd7ec6acaf1c441a3f6bd0900ad20f15855ba775a96f1939118cbc629dc97
 
 # Factored out of node-builder so the stripped variant doesn't depend on it.
 FROM golang:1.25-bookworm AS node-builder-base
@@ -331,6 +336,14 @@ COPY --from=node-builder  /workspace/target/bin/filtering-report         /usr/lo
 COPY --from=node-builder  /workspace/target/bin/genesis-generator        /usr/local/bin/
 COPY --from=node-builder  /workspace/target/bin/transaction-filterer     /usr/local/bin/
 COPY --from=node-builder  /workspace/target/bin/validator                /usr/local/bin/
+# ApeChain: ship the from-source machine. Upstream only does this in nitro-node-dev;
+# without it the production image has no machine that can validate ApeChain state.
+RUN rm -rf /home/user/target/machines/latest
+COPY --from=module-root-calc /workspace/target/machines/latest/machine.v2.wavm.br      /home/user/target/machines/latest/
+COPY --from=module-root-calc /workspace/target/machines/latest/until-host-io-state.bin /home/user/target/machines/latest/
+COPY --from=module-root-calc /workspace/target/machines/latest/module-root.txt         /home/user/target/machines/latest/
+COPY --from=module-root-calc /workspace/target/machines/latest/replay.wasm             /home/user/target/machines/latest/
+RUN chmod -R 555 /home/user/target/machines/latest
 RUN ./validate-wasm-module-root.sh /home/user/target/machines /usr/local/bin/prover && \
     nitro --version
 USER user
@@ -364,7 +377,7 @@ USER user
 FROM nitro-node-validator AS nitro-node-dev
 USER root
 # Copy in latest WASM module root
-RUN rm -f /home/user/target/machines/latest
+RUN rm -rf /home/user/target/machines/latest
 COPY --from=prover-export /bin/jit                                         /usr/local/bin/
 COPY --from=node-builder  /workspace/target/bin/deploy                     /usr/local/bin/
 COPY --from=node-builder  /workspace/target/bin/seq-coordinator-invalidate /usr/local/bin/
