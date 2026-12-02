@@ -110,6 +110,9 @@ func ApplyInternalTxUpdate(tx *types.ArbitrumInternalTx, state *arbosState.Arbos
 			state.Restrict(state.UpdateSharePrice(currentTime))
 		}
 
+		// ApeChain: one-time activation, before any transaction in the block
+		state.Restrict(state.ActivateSelfDestructDebtJournalIfNecessary(currentTime, evm.StateDB, evm.ChainConfig()))
+
 		// Try to reap 2 retryables
 		_ = state.RetryableState().TryToReapOneRetryable(currentTime, evm, util.TracingDuringEVM)
 		_ = state.RetryableState().TryToReapOneRetryable(currentTime, evm, util.TracingDuringEVM)

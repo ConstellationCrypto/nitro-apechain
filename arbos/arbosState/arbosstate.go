@@ -75,6 +75,7 @@ type ArbosState struct {
 	apy                             storage.StorageBackedUint64 // ApeChain: APY (permanently zero)
 	baseSharePrice                  storage.StorageBackedUint64 // ApeChain: base share price for yield calculation
 	baseShareTime                   storage.StorageBackedUint64 // ApeChain: timestamp of last share price base
+	selfDestructDebtJournal         storage.StorageBackedUint64 // ApeChain: nonzero once geth journals the Debt reset in SelfDestruct
 	backingStorage                  *storage.Storage
 	Burner                          burn.Burner
 }
@@ -122,6 +123,7 @@ func OpenArbosState(stateDB vm.StateDB, burner burn.Burner) (*ArbosState, error)
 		apy:                             backingStorage.OpenStorageBackedUint64(uint64(apySlot)),
 		baseSharePrice:                  backingStorage.OpenStorageBackedUint64(uint64(baseSharePriceSlot)),
 		baseShareTime:                   backingStorage.OpenStorageBackedUint64(uint64(baseShareTimeSlot)),
+		selfDestructDebtJournal:         backingStorage.OpenStorageBackedUint64(uint64(selfDestructDebtJournalSlot)),
 		backingStorage:                  backingStorage,
 		Burner:                          burner,
 	}, nil
@@ -240,6 +242,9 @@ const (
 	apySlot            Offset = 52
 	baseSharePriceSlot Offset = 53
 	baseShareTimeSlot  Offset = 54
+
+	// ApeChain: geth reads this slot directly in StateDB.SelfDestruct
+	selfDestructDebtJournalSlot Offset = 55
 )
 
 type SubspaceID []byte
