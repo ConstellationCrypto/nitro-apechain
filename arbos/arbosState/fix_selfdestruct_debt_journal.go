@@ -7,15 +7,15 @@ import (
 	"github.com/ethereum/go-ethereum/params"
 )
 
-// selfDestructDebtJournalActivation is a one-time state change for one chain.
+// selfDestructDebtJournalFix is a one-time state change for one chain.
 // In the first block at or after timestamp, ArbOS burns the listed balances
 // and sets the flag that makes geth journal the Debt reset in SelfDestruct.
-type selfDestructDebtJournalActivation struct {
+type selfDestructDebtJournalFix struct {
 	timestamp uint64
 	burn      []common.Address
 }
 
-var selfDestructDebtJournalActivations = map[uint64]selfDestructDebtJournalActivation{
+var selfDestructDebtJournalFixes = map[uint64]selfDestructDebtJournalFix{
 	// ApeChain mainnet
 	33139: {
 		timestamp: 1796238000,
@@ -25,18 +25,18 @@ var selfDestructDebtJournalActivations = map[uint64]selfDestructDebtJournalActiv
 	},
 }
 
-func (state *ArbosState) ActivateSelfDestructDebtJournalIfNecessary(
+func (state *ArbosState) ActivateSelfDestructDebtJournalFixIfNecessary(
 	currentTimestamp uint64, stateDB vm.StateDB, chainConfig *params.ChainConfig,
 ) error {
-	activation, ok := selfDestructDebtJournalActivations[chainConfig.ChainID.Uint64()]
-	if !ok || currentTimestamp < activation.timestamp {
+	fix, ok := selfDestructDebtJournalFixes[chainConfig.ChainID.Uint64()]
+	if !ok || currentTimestamp < fix.timestamp {
 		return nil
 	}
 	active, err := state.selfDestructDebtJournal.Get()
 	if err != nil || active != 0 {
 		return err
 	}
-	for _, account := range activation.burn {
+	for _, account := range fix.burn {
 		balance := stateDB.GetBalance(account)
 		if balance.IsZero() {
 			continue

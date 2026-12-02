@@ -24,9 +24,9 @@ func configWithChainID(chainID uint64) *params.ChainConfig {
 	return config
 }
 
-func TestSelfDestructDebtJournalActivation(t *testing.T) {
-	activation := selfDestructDebtJournalActivations[apeChainMainnetID]
-	account := activation.burn[0]
+func TestSelfDestructDebtJournalFixActivation(t *testing.T) {
+	fix := selfDestructDebtJournalFixes[apeChainMainnetID]
+	account := fix.burn[0]
 	funds := uint256.NewInt(1_000_000_000_000)
 
 	config := configWithChainID(apeChainMainnetID)
@@ -34,7 +34,7 @@ func TestSelfDestructDebtJournalActivation(t *testing.T) {
 	statedb.AddBalance(account, funds, tracing.BalanceChangeUnspecified)
 	deltaBefore := new(big.Int).Set(statedb.GetUnexpectedBalanceDelta())
 
-	Require(t, arbState.ActivateSelfDestructDebtJournalIfNecessary(activation.timestamp-1, statedb, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.timestamp-1, statedb, config))
 	if got := statedb.GetBalance(account); !got.Eq(funds) {
 		Fail(t, "balance before the activation timestamp:", got, "want", funds)
 	}
@@ -44,7 +44,7 @@ func TestSelfDestructDebtJournalActivation(t *testing.T) {
 		Fail(t, "flag set before the activation timestamp")
 	}
 
-	Require(t, arbState.ActivateSelfDestructDebtJournalIfNecessary(activation.timestamp, statedb, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.timestamp, statedb, config))
 	if got := statedb.GetBalance(account); !got.IsZero() {
 		Fail(t, "balance after activation:", got, "want 0")
 	}
@@ -60,21 +60,21 @@ func TestSelfDestructDebtJournalActivation(t *testing.T) {
 
 	// The activation runs once.
 	statedb.AddBalance(account, funds, tracing.BalanceChangeUnspecified)
-	Require(t, arbState.ActivateSelfDestructDebtJournalIfNecessary(activation.timestamp+1, statedb, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.timestamp+1, statedb, config))
 	if got := statedb.GetBalance(account); !got.Eq(funds) {
 		Fail(t, "balance after a second call:", got, "want", funds)
 	}
 }
 
-func TestSelfDestructDebtJournalActivationOtherChain(t *testing.T) {
-	account := selfDestructDebtJournalActivations[apeChainMainnetID].burn[0]
+func TestSelfDestructDebtJournalFixOtherChain(t *testing.T) {
+	account := selfDestructDebtJournalFixes[apeChainMainnetID].burn[0]
 	funds := uint256.NewInt(1_000_000_000_000)
 
 	config := chaininfo.ArbitrumDevTestChainConfig()
 	arbState, statedb := NewArbosMemoryBackedArbOSStateWithConfig(config)
 	statedb.AddBalance(account, funds, tracing.BalanceChangeUnspecified)
 
-	Require(t, arbState.ActivateSelfDestructDebtJournalIfNecessary(math.MaxUint64, statedb, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(math.MaxUint64, statedb, config))
 	if got := statedb.GetBalance(account); !got.Eq(funds) {
 		Fail(t, "balance on another chain:", got, "want", funds)
 	}
@@ -109,8 +109,8 @@ func revertedSelfDestructOfDelegate(statedb *state.StateDB, funds *uint256.Int) 
 }
 
 // The flag ArbOS writes must be the one geth reads.
-func TestSelfDestructDebtJournalFlagReachesGeth(t *testing.T) {
-	activation := selfDestructDebtJournalActivations[apeChainMainnetID]
+func TestSelfDestructDebtJournalFixFlagReachesGeth(t *testing.T) {
+	fix := selfDestructDebtJournalFixes[apeChainMainnetID]
 	funds := uint256.NewInt(5_000_000_000_000_000_000)
 	config := configWithChainID(apeChainMainnetID)
 
@@ -120,7 +120,7 @@ func TestSelfDestructDebtJournalFlagReachesGeth(t *testing.T) {
 	}
 
 	arbState, after := NewArbosMemoryBackedArbOSStateWithConfig(config)
-	Require(t, arbState.ActivateSelfDestructDebtJournalIfNecessary(activation.timestamp, after, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.timestamp, after, config))
 	if got := revertedSelfDestructOfDelegate(after, funds); !got.IsZero() {
 		Fail(t, "delegate balance after activation:", got, "want 0")
 	}
