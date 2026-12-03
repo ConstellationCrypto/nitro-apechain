@@ -113,7 +113,7 @@ func ApplyInternalTxUpdate(tx *types.ArbitrumInternalTx, state *arbosState.Arbos
 		// ApeChain: one-time activation, before any transaction in the block.
 		// An error fails the block.
 		if err := state.ActivateSelfDestructDebtJournalFixIfNecessary(
-			evm.Context.BlockNumber.Uint64(), prevHash, evm.StateDB, evm.ChainConfig(),
+			evm.Context.BlockNumber.Uint64(), prevHash, currentTime, evm.StateDB, evm.ChainConfig(),
 		); err != nil {
 			return err
 		}

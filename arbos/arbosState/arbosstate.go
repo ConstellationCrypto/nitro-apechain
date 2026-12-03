@@ -664,6 +664,9 @@ func (state *ArbosState) Apy() (uint64, error) {
 var MaxApy = uint64(1e12)
 
 func (state *ArbosState) SetSharePrice(price uint64, time uint64) error {
+	if state.yieldFrozen() {
+		return ErrYieldFrozen
+	}
 	curPrice, err := state.sharePrice.Get()
 	if err != nil {
 		return err
@@ -687,6 +690,9 @@ func (state *ArbosState) SetSharePrice(price uint64, time uint64) error {
 }
 
 func (state *ArbosState) SetApy(apy uint64, time uint64) error {
+	if state.yieldFrozen() {
+		return ErrYieldFrozen
+	}
 	if apy > MaxApy {
 		return errors.New("apy out of range")
 	}

@@ -10,11 +10,14 @@ import (
 	"github.com/ethereum/go-ethereum/core/tracing"
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/params"
+
+	"github.com/offchainlabs/nitro/arbos/util"
 )
 
 // selfDestructDebtJournalFix is a one-time state change for one chain. In
-// block, which must be built on parentHash, ArbOS burns the listed balances
-// and sets the flag that makes geth journal the Debt reset in SelfDestruct.
+// block, which must be built on parentHash, ArbOS burns the listed balances,
+// sets the APY to zero and sets the flag that makes geth journal the Debt
+// reset in SelfDestruct. The same flag freezes yield.
 type selfDestructDebtJournalFix struct {
 	block      uint64
 	parentHash common.Hash
@@ -37,13 +40,28 @@ var selfDestructDebtJournalFixes = map[uint64]selfDestructDebtJournalFix{
 			balance: uint256.MustFromDecimal("130438140534285893267667453"),
 		}},
 	},
+	// ApeChain testnet (apechain-tnet)
+	3313939: {
+		block:      348574,
+		parentHash: common.HexToHash("0x7407e10181e98f99c53f3dc17b680ea3833784c9aed8fcbdecb7fef76760c9a9"),
+	},
+}
+
+var ErrYieldFrozen = errors.New("yield is frozen")
+
+// yieldFrozen reports whether the fix is active. From then on the owner can
+// set neither the APY nor the share price.
+func (state *ArbosState) yieldFrozen() bool {
+	// Not a charged read: the owner calls must burn the same gas as before activation.
+	key := util.UintToHash(uint64(selfDestructDebtJournalSlot))
+	return state.backingStorage.GetFree(key) != (common.Hash{})
 }
 
 // ActivateSelfDestructDebtJournalFixIfNecessary returns an error when the
 // chain is not in the state the fix was written for. The caller must fail the
 // block on it.
 func (state *ArbosState) ActivateSelfDestructDebtJournalFixIfNecessary(
-	blockNumber uint64, parentHash common.Hash, stateDB vm.StateDB, chainConfig *params.ChainConfig,
+	blockNumber uint64, parentHash common.Hash, time uint64, stateDB vm.StateDB, chainConfig *params.ChainConfig,
 ) error {
 	if !chainConfig.ChainID.IsUint64() {
 		return nil
@@ -71,6 +89,15 @@ func (state *ArbosState) ActivateSelfDestructDebtJournalFixIfNecessary(
 	for _, burn := range fix.burns {
 		if balance := stateDB.GetBalance(burn.account); !balance.Eq(burn.balance) {
 			return fmt.Errorf("SelfDestruct Debt journal fix: balance of %v is %v, want %v", burn.account, balance, burn.balance)
+		}
+	}
+	apy, err := state.apy.Get()
+	if err != nil {
+		return err
+	}
+	if apy != 0 {
+		if err := state.SetApy(0, time); err != nil {
+			return err
 		}
 	}
 	for _, burn := range fix.burns {

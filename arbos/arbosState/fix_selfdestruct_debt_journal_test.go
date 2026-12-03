@@ -1,6 +1,7 @@
 package arbosState
 
 import (
+	"errors"
 	"math/big"
 	"testing"
 
@@ -15,7 +16,11 @@ import (
 	"github.com/offchainlabs/nitro/cmd/chaininfo"
 )
 
-const apeChainMainnetID = 33139
+const (
+	apeChainMainnetID = 33139
+	apeChainTestnetID = 3313939
+	fixTime           = 1796236145
+)
 
 func configWithChainID(chainID uint64) *params.ChainConfig {
 	config := chaininfo.ArbitrumDevTestChainConfig()
@@ -46,7 +51,7 @@ func TestSelfDestructDebtJournalFixActivation(t *testing.T) {
 	arbState, statedb, config := newFixState(burn.balance)
 	deltaBefore := new(big.Int).Set(statedb.GetUnexpectedBalanceDelta())
 
-	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block-1, fix.parentHash, statedb, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block-1, fix.parentHash, fixTime, statedb, config))
 	if got := statedb.GetBalance(burn.account); !got.Eq(burn.balance) {
 		Fail(t, "balance before the activation block:", got, "want", burn.balance)
 	}
@@ -54,7 +59,7 @@ func TestSelfDestructDebtJournalFixActivation(t *testing.T) {
 		Fail(t, "flag set before the activation block")
 	}
 
-	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block, fix.parentHash, statedb, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block, fix.parentHash, fixTime, statedb, config))
 	if got := statedb.GetBalance(burn.account); !got.IsZero() {
 		Fail(t, "balance after activation:", got, "want 0")
 	}
@@ -68,7 +73,7 @@ func TestSelfDestructDebtJournalFixActivation(t *testing.T) {
 
 	// Later blocks neither burn again nor fail.
 	statedb.AddBalance(burn.account, burn.balance, tracing.BalanceChangeUnspecified)
-	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block+1, common.Hash{}, statedb, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block+1, common.Hash{}, fixTime+1, statedb, config))
 	if got := statedb.GetBalance(burn.account); !got.Eq(burn.balance) {
 		Fail(t, "balance after a later block:", got, "want", burn.balance)
 	}
@@ -85,7 +90,7 @@ func TestSelfDestructDebtJournalFixRejectsOtherState(t *testing.T) {
 			Require(t, arbState.selfDestructDebtJournal.Set(1))
 		}
 		wasActive := fixIsActive(t, arbState)
-		err := arbState.ActivateSelfDestructDebtJournalFixIfNecessary(blockNumber, parentHash, statedb, config)
+		err := arbState.ActivateSelfDestructDebtJournalFixIfNecessary(blockNumber, parentHash, fixTime, statedb, config)
 		if err == nil {
 			Fail(t, name+": no error")
 		}
@@ -118,13 +123,86 @@ func TestSelfDestructDebtJournalFixOtherChain(t *testing.T) {
 	statedb.AddBalance(burn.account, burn.balance, tracing.BalanceChangeUnspecified)
 
 	for _, blockNumber := range []uint64{fix.block, fix.block + 1} {
-		Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(blockNumber, fix.parentHash, statedb, config))
+		Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(blockNumber, fix.parentHash, fixTime, statedb, config))
 		if got := statedb.GetBalance(burn.account); !got.Eq(burn.balance) {
 			Fail(t, "balance on another chain:", got, "want", burn.balance)
 		}
 		if fixIsActive(t, arbState) {
 			Fail(t, "flag set on another chain")
 		}
+	}
+}
+
+// The testnet entry burns nothing. A fresh state starts with a nonzero APY, as
+// the testnet has.
+func TestSelfDestructDebtJournalFixFreezesYield(t *testing.T) {
+	fix := selfDestructDebtJournalFixes[apeChainTestnetID]
+	if len(fix.burns) != 0 {
+		Fail(t, "testnet entry has burns")
+	}
+	config := configWithChainID(apeChainTestnetID)
+	arbState, statedb := NewArbosMemoryBackedArbOSStateWithConfig(config)
+
+	// Before activation the owner setters work and the share price grows.
+	Require(t, arbState.UpdateSharePrice(fixTime-2*365*24*3600))
+	Require(t, arbState.SetApy(MaxApy/100, fixTime-365*24*3600))
+	startPrice, err := arbState.SharePrice()
+	Require(t, err)
+	Require(t, arbState.SetSharePrice(startPrice+1, fixTime-365*24*3600))
+	Require(t, arbState.UpdateSharePrice(fixTime))
+	price, err := arbState.SharePrice()
+	Require(t, err)
+	if price <= startPrice+1 {
+		Fail(t, "share price did not grow before activation:", price)
+	}
+
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block, fix.parentHash, fixTime, statedb, config))
+	if !fixIsActive(t, arbState) {
+		Fail(t, "flag not set after activation")
+	}
+	apy, err := arbState.Apy()
+	Require(t, err)
+	if apy != 0 {
+		Fail(t, "APY after activation:", apy, "want 0")
+	}
+
+	if err := arbState.SetApy(1, fixTime+1); !errors.Is(err, ErrYieldFrozen) {
+		Fail(t, "SetApy after activation:", err)
+	}
+	if err := arbState.SetApy(0, fixTime+1); !errors.Is(err, ErrYieldFrozen) {
+		Fail(t, "SetApy(0) after activation:", err)
+	}
+	if err := arbState.SetSharePrice(price+1, fixTime+1); !errors.Is(err, ErrYieldFrozen) {
+		Fail(t, "SetSharePrice after activation:", err)
+	}
+
+	Require(t, arbState.UpdateSharePrice(fixTime+10*365*24*3600))
+	apy, err = arbState.Apy()
+	Require(t, err)
+	after, err := arbState.SharePrice()
+	Require(t, err)
+	if apy != 0 || after != price {
+		Fail(t, "yield moved after activation: APY", apy, "share price", after, "want 0 and", price)
+	}
+}
+
+// On mainnet the APY is already zero, and activation leaves the yield slots alone.
+func TestSelfDestructDebtJournalFixKeepsZeroApy(t *testing.T) {
+	fix := selfDestructDebtJournalFixes[apeChainMainnetID]
+	arbState, statedb, config := newFixState(fix.burns[0].balance)
+	Require(t, arbState.UpdateSharePrice(fixTime-100))
+	Require(t, arbState.SetApy(0, fixTime-50))
+	baseTime, err := arbState.baseShareTime.Get()
+	Require(t, err)
+
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block, fix.parentHash, fixTime, statedb, config))
+	got, err := arbState.baseShareTime.Get()
+	Require(t, err)
+	if got != baseTime {
+		Fail(t, "base share time changed at activation:", got, "want", baseTime)
+	}
+	if err := arbState.SetApy(1, fixTime+1); !errors.Is(err, ErrYieldFrozen) {
+		Fail(t, "SetApy after activation:", err)
 	}
 }
 
@@ -162,7 +240,7 @@ func TestSelfDestructDebtJournalFixFlagReachesGeth(t *testing.T) {
 	}
 
 	arbState, after, config := newFixState(fix.burns[0].balance)
-	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block, fix.parentHash, after, config))
+	Require(t, arbState.ActivateSelfDestructDebtJournalFixIfNecessary(fix.block, fix.parentHash, fixTime, after, config))
 	if got := revertedSelfDestructOfDelegate(after, funds); !got.IsZero() {
 		Fail(t, "delegate balance after activation:", got, "want 0")
 	}
