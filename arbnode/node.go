@@ -759,6 +759,11 @@ func getDAProviders(
 
 		headerBytes := daFactory.GetSupportedHeaderBytes()
 		for _, hb := range headerBytes {
+			// ApeChain: an external provider (CAS) may already serve the AnyTrust header bytes.
+			if dapRegistry.GetReader(hb) != nil {
+				log.Info("AnyTrust header byte is served by the external DA provider", "headerByte", hb)
+				continue
+			}
 			if err := dapRegistry.Register(hb, reader, nil); err != nil {
 				return nil, nil, nil, fmt.Errorf("failed to register anytrust reader: %w", err)
 			}
