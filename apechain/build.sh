@@ -7,7 +7,7 @@
 # [prior-machines-dir]  directory of <module-root>/ machines (v2 format) to carry into the image.
 set -euo pipefail
 
-: "${EXPECTED_ROOT:=0x6ed374f1e6096af9b1b8f271a6968264df926ae53355341360893408baa27364}"
+: "${EXPECTED_ROOT:=0x2d3acbadc839b74d7a12f88f4d9246b61211cd97e314887a48f43635b7831473}"
 : "${APECHAIN_MARKER:=underflow detected in fixed}"
 PLATFORM=linux/amd64
 MACHINE=/home/user/target/machines/latest

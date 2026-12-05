@@ -37,14 +37,3 @@ prover replay.wasm --generate-binaries <out> -l forward.wasm -l soft-float.wasm 
 ```
 
 4. Confirm `<out>/module-root.txt` is the old root, copy `replay.wasm` into `<out>`, and name the directory after the root.
-
-## Push
-
-Same tag to both registries.
-
-```
-docker tag nitro-node:apechain-v3.9.9-6b534a4 001138754299.dkr.ecr.us-west-2.amazonaws.com/nitro-node:apechain-v3.9.9-6b534a4
-docker push 001138754299.dkr.ecr.us-west-2.amazonaws.com/nitro-node:apechain-v3.9.9-6b534a4
-docker tag nitro-node:apechain-v3.9.9-6b534a4 public.ecr.aws/i6b2w2n6/nitro-node:apechain-v3.9.9-6b534a4
-docker push public.ecr.aws/i6b2w2n6/nitro-node:apechain-v3.9.9-6b534a4
-```

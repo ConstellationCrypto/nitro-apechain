@@ -1,6 +1,6 @@
 [submodule "go-ethereum"]
 	path = go-ethereum
-	url = https://github.com/ConstellationCrypto/go-ethereum-native-yield-apechain.git
+	url = https://github.com/ConstellationCrypto/geth-apechain.git
 [submodule "crates/wasm-libraries/soft-float/SoftFloat"]
 	path = crates/wasm-libraries/soft-float/SoftFloat
 	url = https://github.com/OffchainLabs/SoftFloat.git
