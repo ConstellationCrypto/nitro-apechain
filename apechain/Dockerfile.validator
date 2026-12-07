@@ -4,20 +4,25 @@
 #
 # The `prior` build context is a directory of <module-root>/ machine dirs in the
 # current machine.v2.wavm.br format; see README.md for regenerating old ones.
+# Every file of a carried machine must match machines.sha256: the prover check
+# below covers machine.v2.wavm.br alone, and the JIT validator runs replay.wasm.
 ARG BASE_IMAGE
 
 FROM ${BASE_IMAGE}
 USER root
 COPY --from=prior . /tmp/prior-machines
+COPY machines.sha256 /tmp/machines.sha256
 RUN set -e; new=$(cat /home/user/target/machines/latest/module-root.txt); \
     for m in /tmp/prior-machines/*/; do \
         name=$(basename "$m"); \
         { [ "$name" = "$new" ] || [ -e "/home/user/target/machines/$name" ]; } && continue; \
         test "$(cat "$m/module-root.txt")" = "$name"; \
-        test -e "$m/replay.wasm"; \
+        test "$(grep -c " $name/" /tmp/machines.sha256)" = 4; \
+        test "$(ls -A "$m" | wc -l)" = 4; \
+        (cd /tmp/prior-machines && grep " $name/" /tmp/machines.sha256 | sha256sum -c -); \
         cp -r "$m" "/home/user/target/machines/$name"; \
     done; \
-    rm -rf /tmp/prior-machines; \
+    rm -rf /tmp/prior-machines /tmp/machines.sha256; \
     chmod -R 555 /home/user/target/machines; \
     ./validate-wasm-module-root.sh /home/user/target/machines /usr/local/bin/prover
 USER user

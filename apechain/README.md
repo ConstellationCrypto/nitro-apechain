@@ -14,11 +14,15 @@ The script builds `linux/amd64` with `docker buildx` on any host. Off amd64, eve
 apechain/build.sh v3.12.4
 ```
 
-After the build the script checks two things about the shipped machine: `module-root.txt` equals `EXPECTED_ROOT`, and `replay.wasm` contains ApeChain code. The second check is what catches an upstream machine masquerading as ours. Override `EXPECTED_ROOT` in the environment when a release intentionally changes the root.
+After the build the script checks three things about the shipped machine: `module-root.txt` equals `EXPECTED_ROOT`, `replay.wasm` contains ApeChain code (`APECHAIN_MARKER`), and `replay.wasm` contains the SelfDestruct Debt journal fix (`FIX_MARKER`). The second check is what catches an upstream machine masquerading as ours. Override `EXPECTED_ROOT` in the environment when a release intentionally changes the root.
+
+Until every check passes, the image has the tag `<image tag>-unchecked`. The script gives the final tag as its last step, so an image with the final tag has passed the checks.
 
 ## Carrying old machines
 
-The staker needs the machine currently registered on L1, plus the new one during a `setWasmModuleRoot` transition. Pass a directory of prior machines as the second argument, one `<module-root>/` subdirectory each, holding `machine.v2.wavm.br`, `module-root.txt`, `until-host-io-state.bin`, and `replay.wasm`. `apechain/Dockerfile.validator` copies each into the new image, skips duplicates, and re-runs the prover check.
+The staker needs the machine currently registered on L1, plus the new one during a `setWasmModuleRoot` transition. Pass a directory of prior machines as the second argument, one `<module-root>/` subdirectory each, holding `machine.v2.wavm.br`, `module-root.txt`, `until-host-io-state.bin`, and `replay.wasm`. `apechain/Dockerfile.validator` checks the four files against `apechain/machines.sha256`, copies the machine into the new image, skips duplicates, and re-runs the prover check. The prover check covers `machine.v2.wavm.br` alone; the manifest covers `replay.wasm`, which the JIT validator runs, and `until-host-io-state.bin`.
+
+A machine that the manifest does not list fails the build. To add one, run `sha256sum <module-root>/*` in the prior-machines directory and append the four lines to the manifest.
 
 ```
 apechain/build.sh v3.12.4 ~/prior-machines
